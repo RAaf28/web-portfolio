@@ -26,6 +26,8 @@ export default function AsciiCamera() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const animationRef = useRef<number | null>(null);
+  const startingRef = useRef(false);
+  const lastFrameRef = useRef(0);
   const [ascii, setAscii] = useState("Camera feed offline\nPress START CAMERA to begin");
   const [status, setStatus] = useState("Ready");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -61,12 +63,17 @@ export default function AsciiCamera() {
   };
 
   const startCamera = async () => {
+    if (startingRef.current || streamRef.current) {
+      return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("Camera unavailable");
       setAscii("This browser does not expose\ncamera access");
       return;
     }
 
+    startingRef.current = true;
     try {
       setStatus("Requesting access...");
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -74,10 +81,12 @@ export default function AsciiCamera() {
         video: { facingMode: "user" },
       });
 
-      streamRef.current = stream;
       if (!videoRef.current || !canvasRef.current) {
+        // unmounted while the permission prompt was open
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      streamRef.current = stream;
 
       videoRef.current.srcObject = stream;
       await videoRef.current.play();
@@ -89,13 +98,15 @@ export default function AsciiCamera() {
         return;
       }
 
-      const renderFrame = () => {
+      const renderFrame = (time = 0) => {
         const video = videoRef.current;
         const canvas = canvasRef.current;
-        if (!video || !canvas || video.readyState < 2) {
+        // ~15 fps is plenty for 48-column ASCII and spares React a render per frame
+        if (!video || !canvas || video.readyState < 2 || time - lastFrameRef.current < 66) {
           animationRef.current = requestAnimationFrame(renderFrame);
           return;
         }
+        lastFrameRef.current = time;
 
         const width = 48;
         const height = Math.max(20, Math.round((width * video.videoHeight) / video.videoWidth / 2));
@@ -107,9 +118,18 @@ export default function AsciiCamera() {
       };
 
       renderFrame();
-    } catch {
-      setStatus("Access denied");
-      setAscii("Camera permission was not granted\nThe static terminal remains available");
+    } catch (error) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        setStatus("Access denied");
+        setAscii("Camera permission was not granted\nThe static terminal remains available");
+      } else {
+        setStatus("Camera error");
+        setAscii("Could not start the camera\nCheck that no other app is using it");
+      }
+    } finally {
+      startingRef.current = false;
     }
   };
 
@@ -133,13 +153,13 @@ export default function AsciiCamera() {
 
   return (
     <div ref={cameraRef} className="ascii-camera">
-      <div className="ascii-screen" aria-live="polite">
+      <div className="ascii-screen">
         <pre className="ascii-output">{ascii}</pre>
       </div>
       <video ref={videoRef} className="camera-source" muted playsInline />
       <canvas ref={canvasRef} className="camera-source" />
       <div className="ascii-camera-footer">
-        <span className="camera-status">STATUS: {status}</span>
+        <span className="camera-status" role="status">STATUS: {status}</span>
         <div className="camera-actions">
           <button type="button" className="camera-button" onClick={startCamera}>
             Start Camera

@@ -19,9 +19,15 @@ const pixelFont = Press_Start_2P({
 });
 
 export const metadata: Metadata = {
-  title: "Rafly Enggar Tiarso | Portfolio",
+  title: "Rafly OS | Rafly Enggar Tiarso — Portfolio",
   description:
-    "Portfolio of Rafly Enggar Tiarso, a systems and IT support engineer with full-stack and mobile development experience.",
+    "Explore the projects, experience, and technical capabilities of Rafly Enggar Tiarso through the Rafly OS personal portfolio desktop.",
+  openGraph: {
+    title: "Rafly OS | Rafly Enggar Tiarso",
+    description:
+      "Interactive portfolio desktop showcasing full-stack web, mobile applications, and IT support experience.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
